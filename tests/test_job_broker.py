@@ -1,3 +1,4 @@
+import csv
 import tempfile
 from pathlib import Path
 
@@ -5,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from job_broker.broker import JobBroker
 from job_broker.main import app, broker
-from job_broker.replay import replay
+from job_broker.replay import load_trace, replay
 
 
 client = TestClient(app)
@@ -42,6 +43,24 @@ def test_restart_keeps_jobs_nodes_and_clock():
         assert restarted.list_nodes() == first.list_nodes()
 
 
+def test_node_becomes_ready_after_launch():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        service = JobBroker(str(Path(temp_dir) / "readiness.db"))
+        service.provider.capacity_failure_rate = 0
+        job = service.submit("vision", 1, 30)
+        service.advance(8)
+        assert service.get_job(job["id"])["status"] == "running"
+
+
+def test_uploaded_trace_normalizes_timestamps_and_rejects_oversized_request():
+    rows, rejected = load_trace(Path("data/01a_trace.csv"))
+    assert len(rows) == 493
+    assert rows[0]["submitted_at"].utcoffset().total_seconds() == 0
+    assert len(rejected) == 1
+    assert rejected[0]["line"] == 393
+    assert "16" in rejected[0]["reason"]
+
+
 def test_http_submit_get_and_cancel():
     original = broker
     with tempfile.TemporaryDirectory() as temp_dir:
@@ -59,7 +78,18 @@ def test_http_submit_get_and_cancel():
 
 
 def test_replay_runs_for_both_policies():
-    for policy in ("round_robin_priority", "fifo_priority"):
-        report, waits = replay(Path("data/01a_trace.csv"), policy)
-        assert report["total_cost"] >= 0
-        assert waits
+    with tempfile.TemporaryDirectory() as temp_dir:
+        source = Path("data/01a_trace.csv")
+        sample = Path(temp_dir) / "trace.csv"
+        with source.open("r", newline="", encoding="utf-8-sig") as input_file:
+            reader = csv.DictReader(input_file)
+            with sample.open("w", newline="", encoding="utf-8") as output_file:
+                writer = csv.DictWriter(output_file, fieldnames=reader.fieldnames)
+                writer.writeheader()
+                writer.writerows(next(reader) for _ in range(20))
+
+        for policy in ("round_robin_priority", "fifo_priority"):
+            report, waits = replay(sample, policy)
+            assert report["total_cost"] >= 0
+            assert report["replayed_rows"] == 20
+            assert waits

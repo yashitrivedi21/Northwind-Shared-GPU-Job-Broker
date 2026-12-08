@@ -155,11 +155,6 @@ class JobBroker:
                     self.store.update_job(job["id"], status="queued", node_id=None,
                                           started_at=None, ended_at=None)
 
-        for node in self.store.list_nodes():
-            provider_node = self.provider.nodes.get(node["id"])
-            if provider_node:
-                provider_node["status"] = node["status"]
-
         for node_id, provider_node in list(self.provider.nodes.items()):
             if provider_node["status"] == "ready":
                 self.store.update_node(node_id, status="ready", ready_time=provider_node["ready_time"])

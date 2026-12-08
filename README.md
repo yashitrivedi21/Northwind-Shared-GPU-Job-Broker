@@ -58,7 +58,7 @@ python -m job_broker.replay --trace data/01a_trace.csv --policy round_robin_prio
 python -m job_broker.replay --trace data/01a_trace.csv --policy fifo_priority
 ```
 
-The replay file supplied in the workspace was absent, so `data/01a_trace.csv` is a synthetic stand-in. The replay CLI will generate a synthetic week at that path if it is removed. See `ASSUMPTIONS.md` for interpretation and cut decisions.
+Replay accepts the provided CSV's ISO-8601 `submitted_at` timestamps, normalizes offsets to UTC, and simulates arrivals, node readiness, and job completion chronologically. Invalid resource requests are reported in `rejected_rows` instead of blocking the replay. The fallback generator uses the same timestamp-based CSV schema. See `ASSUMPTIONS.md` for treatment of the trace's 16-GPU request and other decisions.
 
 ## Tests
 
