@@ -1,0 +1,13 @@
+services:
+  job-broker:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      JOB_BROKER_DB: /data/job_broker.db
+      JOB_BROKER_IDLE_REAPER: "15"
+    volumes:
+      - job-broker-data:/data
+
+volumes:
+  job-broker-data:
